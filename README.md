@@ -12,6 +12,9 @@ This folder contains all materials for submission for the Art & AI module.
 
 Built with p5.js, @vladmandic/face-api, and the Groq API.
 
+# RUN CODE HERE TOO: #
+https://editor.p5js.org/nxkki3/full/juw5Ka9gR 
+
 
 
 ## Requirements:

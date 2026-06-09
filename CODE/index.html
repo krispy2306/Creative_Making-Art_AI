@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inorganic Me</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@300;400&display=swap" rel="stylesheet" />
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <!-- Using vladmandic's face-api which actually supports age + gender + expressions -->
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0a0a0a; --surface: #111111; --border: #222222;
+      --text: #e8e8e8; --muted: #666666; --label: #999999;
+      --accent: #cc2200; --accent-hi: #ff3322;
+      --mono: 'Space Mono', monospace; --sans: 'Inter', sans-serif;
+    }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+    header { display: flex; align-items: baseline; justify-content: space-between; padding: 20px 28px 16px; border-bottom: 1px solid var(--border); }
+    header h1 { font-family: var(--mono); font-size: 13px; font-weight: 400; letter-spacing: 0.18em; text-transform: uppercase; }
+    header span { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    main { display: grid; grid-template-columns: 1fr 1fr; height: calc(100vh - 57px); }
+    #panel-camera { border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+    .panel-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); padding: 12px 20px; border-bottom: 1px solid var(--border); }
+    #camera-wrap { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #050505; }
+    #camera-wrap canvas { display: block; width: 100%; height: 100%; }
+    #face-data-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+    .face-tag { position: absolute; font-family: var(--mono); font-size: 11px; line-height: 1.6; color: var(--accent-hi); background: rgba(10,10,10,0.82); padding: 6px 9px; border-left: 2px solid var(--accent); white-space: nowrap; }
+    #classification-table { border-top: 1px solid var(--border); padding: 16px 20px; }
+    .ct-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #161616; }
+    .ct-row:last-child { border-bottom: none; }
+    .ct-key { font-family: var(--mono); font-size: 10px; color: var(--label); letter-spacing: 0.12em; text-transform: uppercase; }
+    .ct-val { font-family: var(--mono); font-size: 12px; color: var(--accent-hi); }
+    .ct-val.dim { color: var(--muted); }
+    #panel-portrait { display: flex; flex-direction: column; }
+    #self-input-section { padding: 18px 24px; border-bottom: 1px solid var(--border); }
+    .input-instruction { font-size: 12px; color: var(--label); margin-bottom: 10px; font-weight: 300; }
+    #self-description { width: 100%; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-family: var(--sans); font-size: 13px; font-weight: 300; padding: 10px 12px; resize: none; height: 72px; outline: none; }
+    #self-description::placeholder { color: var(--muted); }
+    #self-description:focus { border-color: #444; }
+    #generate-btn { margin-top: 10px; width: 100%; background: none; border: 1px solid var(--border); color: var(--label); font-family: var(--mono); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; padding: 9px; cursor: pointer; transition: border-color 0.15s, color 0.15s; }
+    #generate-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-hi); }
+    #generate-btn:disabled { opacity: 0.35; cursor: default; }
+    #portrait-section { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    #portrait-output { flex: 1; overflow-y: auto; padding: 20px 24px; font-size: 13px; font-weight: 300; line-height: 1.85; scrollbar-width: thin; scrollbar-color: #222 transparent; }
+    #portrait-placeholder { color: var(--muted); font-size: 12px; font-style: italic; }
+    .cursor::after { content: '▋'; color: var(--accent); animation: blink 0.9s step-end infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+    #status-bar { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.1em; padding: 10px 24px; border-top: 1px solid var(--border); }
+    #status-bar.active { color: var(--accent-hi); }
+    #no-camera-msg { position: absolute; font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: center; padding: 0 24px; }
+    @media (max-width: 720px) { main { grid-template-columns: 1fr; height: auto; } #panel-camera { border-right: none; border-bottom: 1px solid var(--border); } }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Inorganic Me</h1>
+  <span>machine portrait generator</span>
+</header>
+<main>
+  <section id="panel-camera">
+    <div class="panel-label">live feed — face classification</div>
+    <div id="camera-wrap">
+      <div id="no-camera-msg">Requesting camera access…</div>
+      <div id="face-data-overlay"></div>
+    </div>
+    <div id="classification-table">
+      <div class="ct-row"><span class="ct-key">age</span><span class="ct-val dim" id="ct-age">—</span></div>
+      <div class="ct-row"><span class="ct-key">gender expression</span><span class="ct-val dim" id="ct-gender">—</span></div>
+      <div class="ct-row"><span class="ct-key">gender confidence</span><span class="ct-val dim" id="ct-gender-conf">—</span></div>
+      <div class="ct-row"><span class="ct-key">dominant emotion</span><span class="ct-val dim" id="ct-emotion">—</span></div>
+      <div class="ct-row"><span class="ct-key">emotion confidence</span><span class="ct-val dim" id="ct-emotion-conf">—</span></div>
+      <div class="ct-row"><span class="ct-key">faces detected</span><span class="ct-val dim" id="ct-faces">0</span></div>
+    </div>
+  </section>
+  <section id="panel-portrait">
+    <div class="panel-label">your self-description</div>
+    <div id="self-input-section">
+      <p class="input-instruction">Describe yourself in a sentence or two. The machine will not read this carefully.</p>
+      <textarea id="self-description" placeholder="I am…" maxlength="400"></textarea>
+      <button id="generate-btn" disabled>generate portrait</button>
+    </div>
+    <div class="panel-label">machine portrait</div>
+    <div id="portrait-section">
+      <div id="portrait-output">
+        <span id="portrait-placeholder">Portrait will appear here once classification data is available and you submit a description.</span>
+      </div>
+      <div id="status-bar">IDLE</div>
+    </div>
+  </section>
+</main>
+<script src="sketch.js"></script>
+<script src="portrait.js"></script>
+</body>
+</html>
